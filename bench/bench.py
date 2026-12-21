@@ -29,21 +29,24 @@ def load_optimal(path):
 
 def run_one(solver, inp, out, limit):
     t0 = time.perf_counter()
+    timeout = False
     try:
         subprocess.run([sys.executable, solver, inp, out], timeout=limit,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return time.perf_counter() - t0, None, "TIMEOUT"
+        timeout = True
     wall = time.perf_counter() - t0
     if not os.path.exists(out):
-        return wall, None, "NO-OUT"
+        return wall, None, "TIMEOUT" if timeout else "NO-OUT"
     try:
         days = int(open(out).read().split("\n")[1])
     except (IndexError, ValueError):
         return wall, None, "BAD-OUT"
     chk = subprocess.run([sys.executable, os.path.join(ROOT, "checker.py"), inp, out],
                          capture_output=True, text=True)
-    return wall, days, "OK" if chk.returncode == 0 else "FAIL"
+    if chk.returncode != 0:
+        return wall, days, "FAIL"
+    return wall, days, "TO+OK" if timeout else "OK"
 
 
 def main():
@@ -84,14 +87,14 @@ def main():
         if not r:
             continue
         walls = [w for w, *_ in r]
-        solved = [x for x in r if x[3] == "OK"]
+        solved = [x for x in r if x[3] in ("OK", "TO+OK")]
         hits = sum(1 for _, d, u, _ in solved if u is not None and d == u)
-        to = sum(1 for x in r if x[3] == "TIMEOUT")
+        to = sum(1 for x in r if x[3] in ("TIMEOUT", "TO+OK"))
         print(f"  {lvl:<5} media {sum(walls)/len(r):.2f}s  máx {max(walls):.2f}s  "
               f"resueltas {len(solved)}/{len(r)}  timeouts {to}  "
               f"óptimas {hits}/{len(r)}  días de más (resueltas): "
               f"{sum(d - u for _, d, u, _ in solved if u is not None)}")
-    over = [f for f in files if res[f][2] == "TIMEOUT"]
+    over = [f for f in files if res[f][2] in ("TIMEOUT", "TO+OK")]
     print(f"\n¿Alguna supera {a.limit:.0f}s? ", f"Sí: {', '.join(over)}" if over else "No")
 
 
