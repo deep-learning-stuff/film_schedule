@@ -7,6 +7,14 @@ Proyecto de AP3. Hay que programar `P` películas en `S` salas de cine usando el
 
 Es, en el fondo, un problema de **coloreado de grafos con capacidad**: cada película es un vértice, cada incompatibilidad una arista, cada día un color, y cada color puede tener como máximo `S` vértices.
 
+## Tiempos máximos por algoritmo
+
+| Algoritmo | Fichero | Tiempo máximo por instancia |
+|---|---|---|
+| Búsqueda exhaustiva | `exh.py` | **3 min** |
+| Greedy | `greedy.py` | **5 s** |
+| Heurística | *(pendiente)* | **1 min** |
+
 ## Estructura
 
 ```
@@ -173,4 +181,14 @@ Get-ChildItem public_benchs\easy-*.inp | ForEach-Object {
 }
 ```
 
-Para comprobar además que el número de días es el **óptimo**, compáralo con `results.txt` (cuando la instancia aparece ahí).
+Para comprobar además que el número de días es el **óptimo**, compáralo con `optimal.txt`.
+
+## Benchmark y óptimos de referencia
+
+- `optimal.txt`: óptimo de cada instancia de `public_benchs/`, calculado con `bench/optimal.py` (coloreado de grafos con capacidad resuelto con OR-Tools CP-SAT, `pip install ortools`). Columnas: `instancia P S lb ub estado`; si `estado = OPTIMAL`, `lb == ub` es el óptimo demostrado, si es `BOUNDS` solo se conoce el intervalo.
+- `bench/bench.py`: ejecuta un solver sobre todas las instancias con un límite de tiempo, lo valida con el checker y compara con `optimal.txt`.
+
+```bash
+python bench/bench.py greedy.py --limit 5
+python bench/bench.py exh.py --limit 180 --jobs 4
+```

@@ -133,7 +133,7 @@ def main():
         return ({"easy": 0, "med": 1, "hard": 2}[lvl], int(num))
 
     files = sorted((f for f in os.listdir(folder) if f.endswith(".inp")), key=key)
-    with open(out, "w") as fo:
+    with open(out, "w", encoding="utf-8") as fo:
         fo.write("# instancia\tP\tS\tlb\tub\testado\n")
         fo.write("# estado OPTIMAL => lb == ub == óptimo demostrado\n")
         for f in files:

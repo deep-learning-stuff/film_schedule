@@ -1,5 +1,5 @@
 # instancia	P	S	lb	ub	estado
-# estado OPTIMAL => lb == ub == óptimo demostrado
+# estado OPTIMAL => lb == ub == Ã³ptimo demostrado
 easy-1.inp	5	3	2	2	OPTIMAL
 easy-2.inp	5	4	2	2	OPTIMAL
 easy-3.inp	13	2	7	7	OPTIMAL
