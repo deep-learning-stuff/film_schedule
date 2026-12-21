@@ -1,10 +1,10 @@
 import sys
 import time
 
-Day = list[tuple[int, int]]  # (movie, room)
 Schedule = list[int]
 
 # No need for is_valid as we're building a valid greedy solution
+# EXPLAIN ALG
 
 def read_input(path: str) -> tuple[list[str], list[set[int]], list[str], list[bool]]:
     """Reads the instance and returns movie names, conflict lists (by index) and room names."""
@@ -50,37 +50,39 @@ def print_result(
             out.write(f"{movies[movie_idx]} {day + 1} {rooms[room_idx]}\n")
 
 def solve_greedy(n: int, restrictions: list[set[int]], max_cap: int, problematic: list[bool]) -> tuple[int, list[int]]:
-    days_cap = [0 for _ in range(n)] # How many films for day i (at much we need n days)
-    used = [False] * n
-    schedule = [-1 for _ in range(n)]  # schedule[i] = day assigned to movie i
+        days_cap = [0] * n
+        schedule = [-1] * n
+        placed = 0
 
-    # while placed < n: # Not placed all films
-    # Loop for problematic
-    for i in range(n):
-        if not used[i] and problematic[i]:
-            used[i] = True
-            j = 0
-            while True:
-                if days_cap[j] < max_cap:
-                    if all(schedule[d] != j for d in restrictions[i]):
-                        schedule[i] = j
-                        days_cap[j] += 1
-                        break
-                j += 1
+        while placed < n:
+            film = pick_movie(schedule, restrictions)
 
-    for i in range(n):
-            if not used[i]:
-                used[i] = True
-                j = 0
-                while True:
-                    if days_cap[j] < max_cap:
-                        schedule[i] = j
-                        days_cap[j] += 1
-                        break
-                    j += 1
+            for day in range(n):
+                if days_cap[day] < max_cap and all(
+                    schedule[other] != day
+                    for other in restrictions[film]
+                ):
+                    schedule[film] = day
+                    days_cap[day] += 1
+                    placed += 1
+                    break
 
-    return sum(count > 0 for count in days_cap), schedule
+        days = sum(count > 0 for count in days_cap)
+        return days, schedule
 
+def pick_movie(schedule: Schedule, restrictions: list[set[int]]) -> int:
+    """Returns the index of the next movie to assign taking into account first the saturation and then the number of conflicts."""
+
+    best_movie, best_key = -1, (-1, -1)
+    for f in range((len(schedule))):
+        if schedule[f] == -1:
+            sat = len({schedule[g] for g in restrictions[f] if schedule[g] != -1})
+            key = (sat, len(restrictions[f]))
+
+            if key > best_key:
+                best_movie, best_key = f, key
+
+    return best_movie
 
 def main() -> None:
     input_path, output_path = sys.argv[1], sys.argv[2]
