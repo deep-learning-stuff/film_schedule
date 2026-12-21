@@ -90,8 +90,16 @@ def clique_greedy(restrictions: list[set[int]]) -> int:
 
 
 def solve_schedule_exhaustive(
-    n_movies: int, restrictions: list[set[int]], n_rooms: int
+    n_movies: int,
+    restrictions: list[set[int]],
+    n_rooms: int,
+    output_path: str,
+    movies: list[str],
+    rooms: list[str],
 ) -> tuple[int, Schedule]:
+    """Searches the optimal schedule. Every time a better solution is found it is
+    written to output_path, so if the execution is stopped the best one is kept."""
+    t_start = time.perf_counter()
     schedule = [-1 for _ in range(n_movies)]  # schedule[i] = day assigned to movie i
     days_count = [
         0 for _ in range(n_movies)
@@ -111,7 +119,8 @@ def solve_schedule_exhaustive(
         if i == n_movies:
             best_num_days = days_used
             best_schedule = schedule[:]
-            # write output file
+            runtime = time.perf_counter() - t_start
+            print_result(output_path, runtime, best_num_days, best_schedule, movies, rooms)
             return best_num_days == lower_bound
 
         f = pick_movie(schedule, restrictions)
@@ -144,11 +153,9 @@ def main() -> None:
     input_path, output_path = sys.argv[1], sys.argv[2]
     movies, restrictions, rooms = read_input(input_path)
 
-    t_start = time.perf_counter()
-    days, schedule = solve_schedule_exhaustive(len(movies), restrictions, len(rooms))
-    runtime = time.perf_counter() - t_start
-
-    print_result(output_path, runtime, days, schedule, movies, rooms)
+    solve_schedule_exhaustive(
+        len(movies), restrictions, len(rooms), output_path, movies, rooms
+    )
 
 
 if __name__ == "__main__":
