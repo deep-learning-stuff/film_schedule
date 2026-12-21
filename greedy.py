@@ -6,7 +6,7 @@ Schedule = list[int]
 # No need for is_valid as we're building a valid greedy solution
 # EXPLAIN ALG
 
-def read_input(path: str) -> tuple[list[str], list[set[int]], list[str], list[bool]]:
+def read_input(path: str) -> tuple[list[str], list[set[int]], list[str]]:
     """Reads the instance and returns movie names, conflict lists (by index) and room names."""
     tokens = iter(open(path).read().split())
 
@@ -15,21 +15,17 @@ def read_input(path: str) -> tuple[list[str], list[set[int]], list[str], list[bo
     movie_index = {
         movie: i for i, movie in enumerate(movies)
     }
-    problematic = [False] * n
     n_res = int(next(tokens))
     restrictions: list[set[int]] = [set() for _ in range(n)]
     for _ in range(n_res):
         i1, i2 = movie_index[next(tokens)], movie_index[next(tokens)]
         restrictions[i1].add(i2)
         restrictions[i2].add(i1)
-        # Repetitive but O(1)
-        problematic[i1] = True
-        problematic[i2] = True
-
+    
     n_rooms = int(next(tokens))
     rooms = [next(tokens) for _ in range(n_rooms)]
 
-    return movies, restrictions, rooms, problematic
+    return movies, restrictions, rooms
 
 def print_result(
     path: str,
@@ -49,7 +45,7 @@ def print_result(
             next_room[day] += 1
             out.write(f"{movies[movie_idx]} {day + 1} {rooms[room_idx]}\n")
 
-def solve_greedy(n: int, restrictions: list[set[int]], max_cap: int, problematic: list[bool]) -> tuple[int, list[int]]:
+def solve_greedy(n: int, restrictions: list[set[int]], max_cap: int) -> tuple[int, list[int]]:
         days_cap = [0] * n
         schedule = [-1] * n
         placed = 0
@@ -86,10 +82,10 @@ def pick_movie(schedule: Schedule, restrictions: list[set[int]]) -> int:
 
 def main() -> None:
     input_path, output_path = sys.argv[1], sys.argv[2]
-    movies, restrictions, rooms, problematic = read_input(input_path)
+    movies, restrictions, rooms = read_input(input_path)
 
     t_start = time.perf_counter()
-    days, schedule = solve_greedy(len(movies), restrictions, len(rooms), problematic)
+    days, schedule = solve_greedy(len(movies), restrictions, len(rooms))
     runtime = time.perf_counter() - t_start
 
     print_result(output_path, runtime, days, schedule, movies, rooms)
