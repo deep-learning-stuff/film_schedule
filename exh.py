@@ -1,3 +1,4 @@
+import math
 import sys
 import time
 
@@ -74,6 +75,20 @@ def pick_movie(schedule: Schedule, restrictions: list[set[int]]) -> int:
     return best_movie
 
 
+def clique_greedy(restrictions: list[set[int]]) -> int:
+    """Calculates a the size of clique using a graph coloring heuristic greedy. Returns the size of the clique."""
+    n_movies = len(restrictions)
+    degrees = [(len(restrictions[i]), i) for i in range(n_movies)]
+    degrees.sort(reverse=True)
+
+    clique: list[int] = []
+    for _, movie in degrees:
+        if all(movie in restrictions[other] for other in clique):
+            clique.append(movie)
+
+    return len(clique)
+
+
 def solve_schedule_exhaustive(
     n_movies: int, restrictions: list[set[int]], n_rooms: int
 ) -> tuple[int, Schedule]:
@@ -84,18 +99,20 @@ def solve_schedule_exhaustive(
     best_num_days: int = n_movies + 1
     best_schedule: list[int] = []
 
+    lower_bound = max(clique_greedy(restrictions), math.ceil(n_movies / n_rooms))
+
     def solve_rec(
         i: int, days_used: int = 0
-    ):  # i is the number of movies assigned so far
+    ) -> bool:  # i is the number of movies assigned so far
         nonlocal best_num_days, best_schedule
         if days_used >= best_num_days:
-            return
+            return False
 
         if i == n_movies:
             best_num_days = days_used
             best_schedule = schedule[:]
             # write output file
-            return
+            return best_num_days == lower_bound
 
         f = pick_movie(schedule, restrictions)
 
@@ -103,15 +120,20 @@ def solve_schedule_exhaustive(
             if is_valid(f, d, schedule, restrictions, n_rooms, days_count):
                 schedule[f] = d
                 days_count[d] += 1
-                solve_rec(i + 1, days_used)
+                if solve_rec(i + 1, days_used):
+                    return True
+
                 schedule[f] = -1
                 days_count[d] -= 1
 
         schedule[f] = days_used  # check the new day case
         days_count[days_used] += 1
-        solve_rec(i + 1, days_used + 1)
+        if solve_rec(i + 1, days_used + 1):
+            return True
         schedule[f] = -1
         days_count[days_used] -= 1
+
+        return False
 
     solve_rec(0)
 

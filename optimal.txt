@@ -1,0 +1,32 @@
+# instancia	P	S	lb	ub	estado
+# estado OPTIMAL => lb == ub == óptimo demostrado
+easy-1.inp	5	3	2	2	OPTIMAL
+easy-2.inp	5	4	2	2	OPTIMAL
+easy-3.inp	13	2	7	7	OPTIMAL
+easy-4.inp	13	3	5	5	OPTIMAL
+easy-5.inp	9	3	3	3	OPTIMAL
+easy-6.inp	17	3	6	6	OPTIMAL
+easy-7.inp	11	2	6	6	OPTIMAL
+easy-8.inp	5	2	3	3	OPTIMAL
+easy-9.inp	15	4	4	4	OPTIMAL
+easy-10.inp	15	2	8	8	OPTIMAL
+med-1.inp	21	2	11	11	OPTIMAL
+med-2.inp	49	2	25	25	OPTIMAL
+med-3.inp	110	8	24	24	OPTIMAL
+med-4.inp	110	6	24	24	OPTIMAL
+med-5.inp	105	7	23	23	OPTIMAL
+med-6.inp	105	5	23	23	OPTIMAL
+med-7.inp	23	3	8	8	OPTIMAL
+med-8.inp	105	8	23	23	OPTIMAL
+med-9.inp	105	6	23	23	OPTIMAL
+med-10.inp	43	2	22	22	OPTIMAL
+hard-1.inp	137	5	50	50	OPTIMAL
+hard-2.inp	136	5	42	42	OPTIMAL
+hard-3.inp	144	7	24	24	OPTIMAL
+hard-4.inp	131	7	49	49	OPTIMAL
+hard-5.inp	138	6	34	34	OPTIMAL
+hard-6.inp	144	8	24	24	OPTIMAL
+hard-7.inp	136	4	42	42	OPTIMAL
+hard-8.inp	144	100	12	14	BOUNDS
+hard-9.inp	96	100	12	12	OPTIMAL
+hard-10.inp	385	100	14	14	OPTIMAL
