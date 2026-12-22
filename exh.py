@@ -2,9 +2,7 @@ import math
 import sys
 import time
 
-Day = list[tuple[int, int]]  # (movie, room)
 Schedule = list[int]
-
 
 def read_input(path: str) -> tuple[list[str], list[set[int]], list[str]]:
     """Reads the instance and returns movie names, conflict lists (by index) and room names."""
@@ -47,8 +45,9 @@ def print_result(
             next_room[day] += 1
             out.write(f"{movies[movie_idx]} {day + 1} {rooms[room_idx]}\n")
 
-
-def clique_greedy(restrictions: list[set[int]]) -> int:
+def clique_greedy(
+    restrictions: list[set[int]]
+) -> int: # Lower bound
     """Calculates a the size of clique using a graph coloring heuristic greedy. Returns the size of the clique."""
     n_movies = len(restrictions)
     degrees = [(len(restrictions[i]), i) for i in range(n_movies)]
@@ -61,6 +60,44 @@ def clique_greedy(restrictions: list[set[int]]) -> int:
 
     return len(clique)
 
+def greedy_upper_bound(
+    restrictions: list[set[int]],
+    n_rooms: int,
+) -> tuple[int, Schedule]: # Upper bound
+    """Build a quick valid schedule to use as an initial upper bound."""
+    n_movies = len(restrictions)
+    schedule = [-1] * n_movies
+    days: list[set[int]] = []
+
+    for _ in range(n_movies):
+        # DSATUR: choose the unassigned movie whose incompatible movies
+        # already occupy the most distinct days; break ties by degree.
+        movie = max(
+            (f for f in range(n_movies) if schedule[f] == -1),
+            key=lambda f: (
+                len({
+                    schedule[g]
+                    for g in restrictions[f]
+                    if schedule[g] != -1
+                }),
+                len(restrictions[f]),
+            ),
+        )
+
+        # Place it in the first valid day with room.
+        for day, films in enumerate(days):
+            if len(films) < n_rooms and all(
+                schedule[g] != day for g in restrictions[movie]
+            ):
+                schedule[movie] = day
+                films.add(movie)
+                break
+        else:
+            # No existing day works, so open a new one.
+            schedule[movie] = len(days)
+            days.append({movie})
+
+    return len(days), schedule
 
 def solve_schedule_exhaustive(
     n_movies: int,
@@ -89,6 +126,13 @@ def solve_schedule_exhaustive(
     best_schedule: list[int] = []
 
     lower_bound = max(clique_greedy(restrictions), math.ceil(n_movies / n_rooms))
+
+    best_num_days, best_schedule = greedy_upper_bound(restrictions, n_rooms)
+
+    runtime = time.perf_counter() - t_start
+    print_result(
+        output_path, runtime, best_num_days, best_schedule, movies, rooms
+    ) # Upper bound solution
 
     def assign(f: int, d: int) -> None:
         schedule[f] = d
@@ -157,9 +201,11 @@ def solve_schedule_exhaustive(
 
         return False
 
-    solve_rec(0)
+    print(f"LB inicial: {lower_bound}, UB greedy: {best_num_days}")
+    if best_num_days > lower_bound: # If UB == LB we alr found solution
+        solve_rec(0)
 
-    return (best_num_days, best_schedule)
+    return best_num_days, best_schedule
 
 
 def main() -> None:
