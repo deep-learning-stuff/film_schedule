@@ -1,190 +1,201 @@
+"""Film festival scheduling with tabu search.
+
+We start with one movie per day, which is always valid. Then we repeatedly remove
+one day and use tabu search to repair the schedule. If it succeeds we keep the
+shorter schedule and try again with one day less.
+"""
+
 import math
 import random
-import yogi
+import sys
+import time
 from collections import deque
 
-Sol = list[int]
-Move = tuple[int, int]  # movie, day
-Restrictions = list[set[int]]
+Schedule = list[int]  # schedule[f] = day assigned to movie f
+Restrictions = list[set[int]]  # restrictions[f] = movies incompatible with f
+Move = tuple[int, int]  # (movie, day)
+
+TIME_LIMIT = 55.0  # seconds (the maximum allowed is 60)
+TABU_SIZE = 20
 
 
-# we define the cost as the num of conflicts, so we want to minimize it
-def total_conflicts(day_of: list[int], restrictions: Restrictions) -> int:
-    return sum(
-        1
-        for f in range(len(day_of))
-        for g in restrictions[f]
-        if g > f and day_of[g] == day_of[f]
+def read_input(path: str) -> tuple[list[str], Restrictions, list[str]]:
+    """Reads the instance and returns movie names, conflict lists (by index) and room names."""
+    with open(path) as file:
+        tokens = iter(file.read().split())
+
+    n = int(next(tokens))
+    movies = [next(tokens) for _ in range(n)]
+    movie_index = {movie: i for i, movie in enumerate(movies)}
+
+    n_res = int(next(tokens))
+    restrictions: Restrictions = [set() for _ in range(n)]
+    for _ in range(n_res):
+        i1, i2 = movie_index[next(tokens)], movie_index[next(tokens)]
+        restrictions[i1].add(i2)
+        restrictions[i2].add(i1)
+
+    n_rooms = int(next(tokens))
+    rooms = [next(tokens) for _ in range(n_rooms)]
+
+    return movies, restrictions, rooms
+
+
+def print_result(
+    path: str,
+    runtime: float,
+    days: int,
+    schedule: Schedule,
+    movies: list[str],
+    rooms: list[str],
+) -> None:
+    """Overwrites the output file with the given solution."""
+    next_room = [0] * days  # next free room for each day
+    with open(path, "w") as out:
+        out.write(f"{runtime:.1f}\n")
+        out.write(f"{days}\n")
+        for movie, day in enumerate(schedule):
+            out.write(f"{movies[movie]} {day + 1} {rooms[next_room[day]]}\n")
+            next_room[day] += 1
+
+
+def clique_greedy(restrictions: Restrictions) -> int:
+    """Returns the size of a clique: all its movies need different days."""
+    by_degree = sorted(
+        range(len(restrictions)), key=lambda f: len(restrictions[f]), reverse=True
     )
+    clique: list[int] = []
+    for movie in by_degree:
+        if all(movie in restrictions[other] for other in clique):
+            clique.append(movie)
+
+    return len(clique)
 
 
-def delta_move(
-    f: int, new_d: int, day_of: list[int], restrictions: Restrictions
+def count_conflicts(
+    schedule: Schedule, days: int, restrictions: Restrictions
+) -> list[list[int]]:
+    """Returns conf, where conf[f][d] = movies of day d incompatible with movie f."""
+    conf = [[0] * days for _ in schedule]
+    for f, incompatible in enumerate(restrictions):
+        for g in incompatible:
+            conf[f][schedule[g]] += 1
+    return conf
+
+
+def total_cost(
+    schedule: Schedule, conf: list[list[int]], days_count: list[int], n_rooms: int
 ) -> int:
-    old_d = day_of[f]
-    before = sum(1 for g in restrictions[f] if day_of[g] == old_d)
-    after = sum(1 for g in restrictions[f] if day_of[g] == new_d)
-    return after - before
+    """Incompatible pairs on the same day + movies without a room. 0 means valid."""
+    pairs = sum(conf[f][d] for f, d in enumerate(schedule)) // 2
+    without_room = sum(max(0, count - n_rooms) for count in days_count)
+    return pairs + without_room
 
 
-# change
-def calculate_neighbours(n: int, ac: Sol) -> list[tuple[Move, Sol]]:
-    neighbours: list[tuple[Move, Sol]] = []
-    for i in range(1, n - 1):
-        for j in range(i + 1, n):
-            v = ac[:]
-            v[i], v[j] = v[j], v[i]
-            move = (min(ac[i], ac[j]), max(ac[i], ac[j]))
-            neighbours.append((move, v))
+def remove_day(schedule: Schedule, days: int) -> Schedule:
+    """Removes the day with fewest movies, sending each of them to a random day."""
+    days_count = [schedule.count(d) for d in range(days)]
+    removed = days_count.index(min(days_count))
+    last = days - 1
 
-    return neighbours
+    new_schedule: Schedule = []
+    for d in schedule:
+        if d == removed:
+            new_schedule.append(random.randrange(last))
+        elif d == last:  # the last day takes the number of the removed one
+            new_schedule.append(removed)
+        else:
+            new_schedule.append(d)
+
+    return new_schedule
 
 
-def tsp_tabu_list(
-    n_movies: int,
+def tabu_search(
+    schedule: Schedule,
+    days: int,
     restrictions: Restrictions,
     n_rooms: int,
-    runs: int,
-    ite: int,
-    tl_sizes: list[int],
-) -> list[list[int]]:
+    deadline: float,
+) -> Schedule | None:
+    """Moves movies between days until the schedule is valid. Returns None if the
+    deadline is reached first."""
+    schedule = schedule[:]
+    conf = count_conflicts(schedule, days, restrictions)
+    days_count = [schedule.count(d) for d in range(days)]
+    cost = best_cost = total_cost(schedule, conf, days_count, n_rooms)
+    tabu: deque[Move] = deque(maxlen=TABU_SIZE)
 
-    def solve(
-        ac: Sol, tl_size: int
-    ) -> tuple[int, Sol]:  # used for calcualting if is posible with 1 day less
-        best, best_cost = ac[:], total_conflicts(ac, restrictions)
+    def best_move() -> tuple[int, Move | None]:
+        """Returns the best allowed move and its delta (ties are broken at random)."""
+        best_delta: float = math.inf
+        best_moves: list[Move] = []
+        for f, old_d in enumerate(schedule):
+            overfull = days_count[old_d] > n_rooms
+            if conf[f][old_d] == 0 and not overfull:
+                continue  # this movie causes no problem, so we don't move it
 
-        tl: deque[Move] = deque(maxlen=tl_size)  # ya hace la fifo con size max
-        before_cost = total_conflicts(ac, restrictions)
+            gain = conf[f][old_d] + overfull
 
-        for _ in range(ite):
-            neighbours = calculate_neighbours(n_movies, ac)
-            costs = [
-                before_cost + delta_move(f, new_d, ac, restrictions)
-                for f, new_d in neighbours
-            ]
+    def apply_move(f: int, new_d: int) -> None:
+        old_d = schedule[f]
+        schedule[f] = new_d
+        days_count[old_d] -= 1
+        days_count[new_d] += 1
+        for g in restrictions[f]:
+            conf[g][old_d] -= 1
+            conf[g][new_d] += 1
+        tabu.append((f, old_d))  # f can't go back to old_d for a while
 
-            valid_neigh = [
-                (move, neigh, c)
-                for (move, neigh), c in zip(neighbours, costs)
-                if move not in tl or c < best_cost
-            ]
+    while cost > 0:
+        if time.perf_counter() >= deadline:
+            return None
 
-            if not valid_neigh:
-                valid_neigh = [
-                    (move, sol, c) for (move, sol), c in zip(neighbours, costs)
-                ]
+        delta, move = best_move()
+        if move is None:  # everything is tabu: forget the oldest move
+            tabu.popleft()
+            continue
 
-            move, sol, c = min(valid_neigh, key=lambda x: x[2])
-            tl.append(move)
-            if c < best_cost:
-                best, best_cost = sol[:], c
+        apply_move(*move)
+        cost += delta
+        best_cost = min(best_cost, cost)
 
-            ac = sol
-
-        return best_cost, best
-
-    results: list[list[int]] = []
-
-    for tl_size in tl_sizes:
-        run: list[int] = []
-        for _ in range(runs):
-            c, _ = solve(tl_size)
-            run.append(c)
-
-        results.append(run)
-
-    return results
-
-
-def tsp_simulated_annealing(
-    n: int, M: list[list[int]], runs: int, ite: int, alfa: float, T0s: list[float]
-) -> list[list[int]]:
-
-    def solve(T0: float) -> list[int]:
-        run_res: list[int] = []
-
-        for _ in range(runs):
-            ac = [0] + random.sample(range(1, n), n - 1)
-            ac_cost = calc_cost(n, M, ac)
-            best_cost = ac_cost
-            temp = T0
-
-            for _ in range(ite):
-                v = ac[:]
-                swap = random.randint(1, n - 2)  # randint incluye los extremos
-                v[swap], v[swap + 1] = v[swap + 1], v[swap]
-                n_cost = calc_cost(n, M, v)
-
-                dif = n_cost - ac_cost
-
-                # exp solo se calcula si dif > 0 (evita OverflowError)
-                if dif <= 0 or (temp > 0 and random.random() < math.exp(-dif / temp)):
-                    ac = v
-                    ac_cost = n_cost
-                    best_cost = min(best_cost, ac_cost)
-
-                temp *= alfa
-
-            run_res.append(best_cost)
-        return run_res
-
-    return [solve(T0) for T0 in T0s]
-
-
-def print_table(
-    title: str,
-    param: str,
-    values: list[int] | list[float],
-    results: list[list[int]],
-    opt_cost: int,
-    runs: int,
-) -> None:
-    print(f"\n{title}")
-    header = f"{param:>7} | {'%':>6} | {'Mejor':>6} | {'Media':>7}"
-    print(header)
-    print("-" * len(header))
-    for value, res in zip(values, results):
-        hits = res.count(opt_cost)
-        print(
-            f"{value:>7g} | {100 * hits / runs:>5.1f}% | "
-            f"{min(res):>6} | {sum(res) / runs:>7.2f}"
-        )
+    return schedule
 
 
 def solve_metaheuristic(
-    n: int,
-    M: list[list[int]],
-    runs: int,
-    ite: int,
-    tl_sizes: list[int],
-    alfa: float,
-    T0s: list[float],
-) -> None:
+    restrictions: Restrictions,
+    movies: list[str],
+    rooms: list[str],
+    output_path: str,
+) -> tuple[int, Schedule]:
+    """Removes days one by one while tabu search finds a valid schedule. Every
+    better solution is written to output_path."""
+    t_start = time.perf_counter()
+    deadline = t_start + TIME_LIMIT
 
-    res_tabu = tsp_tabu_list(n, M, runs, ite, tl_sizes)
-    res_sa = tsp_simulated_annealing(n, M, runs, ite, alfa, T0s)
+    n_movies, n_rooms = len(movies), len(rooms)
+    lower_bound = max(clique_greedy(restrictions), math.ceil(n_movies / n_rooms))
 
-    print(f"runs={runs}  ite={ite}")
+    days, schedule = n_movies, list(range(n_movies))  # one movie per day
+    print_result(output_path, 0.0, days, schedule, movies, rooms)
 
-    print_table("TABU SEARCH", "TL size", tl_sizes, res_tabu, opt_cost, runs)
-    print_table(f"SIMULATED ANNEALING (alfa={alfa})", "T0", T0s, res_sa, opt_cost, runs)
+    while days > lower_bound:
+        candidate = remove_day(schedule, days)
+        solution = tabu_search(candidate, days - 1, restrictions, n_rooms, deadline)
+        if solution is None:
+            break
+
+        days, schedule = days - 1, solution
+        runtime = time.perf_counter() - t_start
+        print_result(output_path, runtime, days, schedule, movies, rooms)
+
+    return days, schedule
 
 
 def main() -> None:
-    n = yogi.read(int)
-    M = [[yogi.read(int) for _ in range(n)] for _ in range(n)]
-
-    runs, ite = yogi.read(int), yogi.read(int)
-
-    num_tl_sizes = yogi.read(int)
-    tl_sizes = [yogi.read(int) for _ in range(num_tl_sizes)]
-
-    alfa = yogi.read(float)
-    num_T0s = yogi.read(int)
-    T0s = [yogi.read(float) for _ in range(num_T0s)]
-
-    solve_metaheuristic(n, M, runs, ite, tl_sizes, alfa, T0s)
+    input_path, output_path = sys.argv[1], sys.argv[2]
+    movies, restrictions, rooms = read_input(input_path)
+    solve_metaheuristic(restrictions, movies, rooms, output_path)
 
 
 if __name__ == "__main__":
