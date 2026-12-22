@@ -48,33 +48,6 @@ def print_result(
             out.write(f"{movies[movie_idx]} {day + 1} {rooms[room_idx]}\n")
 
 
-def is_valid(
-    i: int,
-    d: int,
-    schedule: Schedule,
-    restrictions: list[set[int]],
-    n_rooms: int,
-    days_count: list[int],
-) -> bool:
-
-    return days_count[d] < n_rooms and all(schedule[f] != d for f in restrictions[i])
-
-
-def pick_movie(schedule: Schedule, restrictions: list[set[int]]) -> int:
-    """Returns the index of the next movie to assign taking into account first the saturation and then the number of conflicts."""
-
-    best_movie, best_key = -1, (-1, -1)
-    for f in range((len(schedule))):
-        if schedule[f] == -1:
-            sat = len({schedule[g] for g in restrictions[f] if schedule[g] != -1})
-            key = (sat, len(restrictions[f]))
-
-            if key > best_key:
-                best_movie, best_key = f, key
-
-    return best_movie
-
-
 def clique_greedy(restrictions: list[set[int]]) -> int:
     """Calculates a the size of clique using a graph coloring heuristic greedy. Returns the size of the clique."""
     n_movies = len(restrictions)
@@ -100,14 +73,56 @@ def solve_schedule_exhaustive(
     """Searches the optimal schedule. Every time a better solution is found it is
     written to output_path, so if the execution is stopped the best one is kept."""
     t_start = time.perf_counter()
+
     schedule = [-1 for _ in range(n_movies)]  # schedule[i] = day assigned to movie i
+    conf: list[list[int]] = [
+        [0] * n_movies for _ in range(n_movies)
+    ]  # conf[f][d] = number of conflicts of movie f with movies assigned to day d
+    sat = [
+        0 for _ in range(n_movies)
+    ]  # sat[f] = number of different days assigned to movies that conflict with movie f
     days_count = [
         0 for _ in range(n_movies)
     ]  # days_count[d] = number of movies assigned to day d
+
     best_num_days: int = n_movies + 1
     best_schedule: list[int] = []
 
     lower_bound = max(clique_greedy(restrictions), math.ceil(n_movies / n_rooms))
+
+    def assign(f: int, d: int) -> None:
+        schedule[f] = d
+        days_count[d] += 1
+        for g in restrictions[f]:
+            if schedule[g] == -1:
+                conf[g][d] += 1
+                if conf[g][d] == 1:
+                    sat[g] += 1
+
+    def unassign(f: int, d: int) -> None:
+        schedule[f] = -1
+        days_count[d] -= 1
+        for g in restrictions[f]:
+            if schedule[g] == -1:
+                conf[g][d] -= 1
+                if conf[g][d] == 0:
+                    sat[g] -= 1
+
+    def pick_movie() -> int:
+        """Returns the index of the next movie to assign taking into account first the saturation and then the number of conflicts."""
+
+        best_movie, best_key = -1, (-1, -1)
+        for f in range(n_movies):
+            if schedule[f] == -1:
+                key = (sat[f], len(restrictions[f]))
+
+                if key > best_key:
+                    best_movie, best_key = f, key
+
+        return best_movie
+
+    def is_valid(f: int, d: int) -> bool:
+        return days_count[d] < n_rooms and conf[f][d] == 0
 
     def solve_rec(
         i: int, days_used: int = 0
@@ -120,27 +135,25 @@ def solve_schedule_exhaustive(
             best_num_days = days_used
             best_schedule = schedule[:]
             runtime = time.perf_counter() - t_start
-            print_result(output_path, runtime, best_num_days, best_schedule, movies, rooms)
+            print_result(
+                output_path, runtime, best_num_days, best_schedule, movies, rooms
+            )
             return best_num_days == lower_bound
 
-        f = pick_movie(schedule, restrictions)
+        f = pick_movie()
 
         for d in range(days_used):  # try to assign movie i to an existing day
-            if is_valid(f, d, schedule, restrictions, n_rooms, days_count):
-                schedule[f] = d
-                days_count[d] += 1
-                if solve_rec(i + 1, days_used):
+            if is_valid(f, d):
+                assign(f, d)
+                if solve_rec(i + 1, days_used):  # lower bound
                     return True
 
-                schedule[f] = -1
-                days_count[d] -= 1
+                unassign(f, d)
 
-        schedule[f] = days_used  # check the new day case
-        days_count[days_used] += 1
+        assign(f, days_used)  # try to assign movie i to a new day
         if solve_rec(i + 1, days_used + 1):
             return True
-        schedule[f] = -1
-        days_count[days_used] -= 1
+        unassign(f, days_used)
 
         return False
 
