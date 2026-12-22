@@ -200,3 +200,76 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+# def tabu_search(
+#     restrictions: list[set[int]],
+#     n_rooms: int,
+#     start: Schedule,
+#     k: int,
+#     max_iterations: int = 100_000,
+# ) -> Schedule | None:
+#     """Tries to build a schedule with only k days. Starts with some conflicts and
+#     repeatedly moves one conflicting movie to another day. Returns None if it fails."""
+#     n_movies = len(restrictions)
+#     schedule = [-1] * n_movies
+#     days_count = [0] * k
+#     # conf[f][d] = movies incompatible with f that are on day d
+#     conf = [[0] * k for _ in range(n_movies)]
+
+#     def place(f: int, d: int) -> None:
+#         schedule[f] = d
+#         days_count[d] += 1
+#         for g in restrictions[f]:
+#             conf[g][d] += 1
+
+#     def remove(f: int) -> None:
+#         d = schedule[f]
+#         days_count[d] -= 1
+#         for g in restrictions[f]:
+#             conf[g][d] -= 1
+
+#     # Keep the previous solution, except for the movies on days that disappear
+#     for f in range(n_movies):
+#         if start[f] < k:
+#             place(f, start[f])
+#     for f in range(n_movies):
+#         if schedule[f] == -1:
+#             free = [d for d in range(k) if days_count[d] < n_rooms]
+#             place(f, min(free, key=lambda d: conf[f][d]))
+
+#     conflicts = sum(conf[f][schedule[f]] for f in range(n_movies)) // 2
+#     fewest = conflicts
+#     tabu = [[0] * k for _ in range(n_movies)]  # iteration until a move is banned
+
+#     for it in range(max_iterations):
+#         if conflicts == 0:
+#             return schedule
+
+#         best_delta, moves = math.inf, []
+#         bad = [f for f in range(n_movies) if conf[f][schedule[f]] > 0]
+#         for f in bad:
+#             current = conf[f][schedule[f]]
+#             for d in range(k):
+#                 if d == schedule[f] or days_count[d] >= n_rooms:
+#                     continue
+#                 delta = conf[f][d] - current
+#                 # A banned move is allowed only if it beats the best so far
+#                 if tabu[f][d] > it and conflicts + delta >= fewest:
+#                     continue
+#                 if delta < best_delta:
+#                     best_delta, moves = delta, [(f, d)]
+#                 elif delta == best_delta:
+#                     moves.append((f, d))
+#         if not moves:
+#             continue
+
+#         f, d = random.choice(moves)
+#         old = schedule[f]
+#         remove(f)
+#         place(f, d)
+#         conflicts += best_delta
+#         fewest = min(fewest, conflicts)
+#         # Forbid going straight back, so it does not loop
+#         tabu[f][old] = it + int(0.6 * len(bad)) + random.randrange(10)
+
+#     return schedule if conflicts == 0 else None
